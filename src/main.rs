@@ -451,10 +451,22 @@ fn run(cli: Cli) -> Result<()> {
     if cli.serve {
         // Missing tools are reported as warnings: the UI still opens and
         // shows the problem when a job is started.
-        for tool in ["ffmpeg", "ffprobe", web::python_cmd().as_str()] {
+        for tool in ["ffmpeg", "ffprobe"] {
             if check_tool(tool).is_err() {
                 eprintln!("UWAGA: nie znaleziono `{tool}` w PATH — zainstaluj je, bo bez tego przetwarzanie nie zadziała.");
             }
+        }
+        let py = web::python_cmd();
+        let py_ok = Command::new(py.split_whitespace().next().unwrap_or("python"))
+            .args(py.split_whitespace().skip(1))
+            .arg("--version")
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        if !py_ok {
+            eprintln!("UWAGA: nie znaleziono Pythona 3 — zainstaluj go z python.org (zaznacz „Add to PATH”) i `pip install faster-whisper`, albo ustaw CLIPCAPS_PYTHON.");
+        } else {
+            eprintln!("Python: {py}");
         }
         return web::serve(&cli.addr, cli.jobs_dir.clone());
     }
