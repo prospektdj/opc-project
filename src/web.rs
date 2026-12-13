@@ -310,7 +310,10 @@ fn run_job(id: &str, req: &JobRequest, dir: &Path, jobs: &Jobs) -> Result<Vec<St
     set_state(jobs, id, "transcribing", "transkrypcja (faster-whisper)");
     let words_path = dir.join("words.json");
     let script = transcriber_script();
-    let mut cmd = Command::new(python_cmd());
+    let py = python_cmd();
+    let mut parts = py.split_whitespace();
+    let mut cmd = Command::new(parts.next().unwrap_or("python"));
+    cmd.args(parts);
     cmd.arg(&script).arg(&source).arg("-o").arg(&words_path).args(["--model", &req.model]);
     if !req.language.is_empty() {
         cmd.args(["--language", &req.language]);
@@ -385,11 +388,36 @@ fn transcriber_script() -> PathBuf {
     }
 }
 
-/// Python interpreter: $CLIPCAPS_PYTHON, else `python` on Windows and `python3` elsewhere.
+/// Python interpreter. Order: $CLIPCAPS_PYTHON, then the first candidate that
+/// really runs Python 3. On Windows `python` is often a Microsoft Store stub
+/// that exits with an error, so the candidates are tested, not just named.
 pub fn python_cmd() -> String {
-    std::env::var("CLIPCAPS_PYTHON").unwrap_or_else(|_| {
-        if cfg!(windows) { "python".into() } else { "python3".into() }
-    })
+    static CHOSEN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    CHOSEN
+        .get_or_init(|| {
+            if let Ok(p) = std::env::var("CLIPCAPS_PYTHON") {
+                return p;
+            }
+            let candidates: &[&str] = if cfg!(windows) {
+                &["py", "python", "python3"]
+            } else {
+                &["python3", "python"]
+            };
+            for c in candidates {
+                let args: &[&str] = if *c == "py" { &["-3", "--version"] } else { &["--version"] };
+                let ok = Command::new(c)
+                    .args(args)
+                    .output()
+                    .map(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).contains("Python 3")
+                        || String::from_utf8_lossy(&o.stderr).contains("Python 3"))
+                    .unwrap_or(false);
+                if ok {
+                    return if *c == "py" { "py -3".to_string() } else { c.to_string() };
+                }
+            }
+            candidates[0].to_string()
+        })
+        .clone()
 }
 
 fn probe_duration(path: &Path) -> Result<f64> {
