@@ -54,4 +54,3 @@ cargo test
 - Wbudowana transkrypcja w Rust (`whisper-rs`) zamiast skryptu Python
 - Wykrywanie najciekawszych fragmentów (scoring) i automatyczne cięcie klipów
 - Edycja tekstu napisów i interfejs webowy
-<!-- autosync test -->
