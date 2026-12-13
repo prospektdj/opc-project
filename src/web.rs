@@ -310,17 +310,20 @@ fn run_job(id: &str, req: &JobRequest, dir: &Path, jobs: &Jobs) -> Result<Vec<St
     set_state(jobs, id, "transcribing", "transkrypcja (faster-whisper)");
     let words_path = dir.join("words.json");
     let script = transcriber_script();
-    let py = python_cmd();
-    let mut parts = py.split_whitespace();
-    let mut cmd = Command::new(parts.next().unwrap_or("python"));
-    cmd.args(parts);
+    let (py_prog, py_args) = python_command();
+    let mut cmd = Command::new(&py_prog);
+    cmd.args(&py_args);
+    // Isolate the transcriber from the user's own Python packages (%APPDATA%\Python),
+    // which come before the bundled site-packages and can shadow them (e.g. an old `av`).
+    cmd.env("PYTHONNOUSERSITE", "1").env_remove("PYTHONPATH");
     cmd.arg(&script).arg(&source).arg("-o").arg(&words_path).args(["--model", &req.model]);
     if !req.language.is_empty() {
         cmd.args(["--language", &req.language]);
     }
     let out = cmd.output().with_context(|| {
         format!(
-            "nie mogę uruchomić Pythona (`{py}`). Zainstaluj Python 3 z python.org (zaznacz „Add to PATH”) i `pip install faster-whisper`, albo ustaw CLIPCAPS_PYTHON"
+            "nie mogę uruchomić Pythona ({}). Zainstaluj Python 3 z python.org (zaznacz „Add to PATH”) i `pip install faster-whisper`, albo ustaw CLIPCAPS_PYTHON",
+            py_prog.display()
         )
     })?;
     if !out.status.success() {
@@ -392,40 +395,51 @@ fn transcriber_script() -> PathBuf {
     }
 }
 
-/// Python interpreter. Order: $CLIPCAPS_PYTHON, then the first candidate that
-/// really runs Python 3. On Windows `python` is often a Microsoft Store stub
-/// that exits with an error, so the candidates are tested, not just named.
-pub fn python_cmd() -> String {
-    static CHOSEN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+/// Python interpreter as (program, leading args). Order:
+///  1. `python\python.exe` bundled next to clipcaps.exe (portable build),
+///  2. $CLIPCAPS_PYTHON,
+///  3. the first working candidate on PATH (`py -3`, `python`, `python3`).
+/// On Windows `python` is often a Microsoft Store stub, so candidates are tested.
+pub fn python_command() -> (PathBuf, Vec<String>) {
+    static CHOSEN: std::sync::OnceLock<(PathBuf, Vec<String>)> = std::sync::OnceLock::new();
     CHOSEN
         .get_or_init(|| {
-            if let Ok(p) = std::env::var("CLIPCAPS_PYTHON") {
-                return p;
-            }
-            let candidates: &[&str] = if cfg!(windows) {
-                &["py", "python", "python3"]
-            } else {
-                &["python3", "python"]
-            };
-            for c in candidates {
-                let args: &[&str] = if *c == "py" { &["-3", "--version"] } else { &["--version"] };
-                let ok = Command::new(c)
-                    .args(args)
-                    .output()
-                    .map(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).contains("Python 3")
-                        || String::from_utf8_lossy(&o.stderr).contains("Python 3"))
-                    .unwrap_or(false);
-                if ok {
-                    return if *c == "py" { "py -3".to_string() } else { c.to_string() };
+            if let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())) {
+                let bundled = dir.join("python").join(if cfg!(windows) { "python.exe" } else { "bin/python3" });
+                if bundled.exists() {
+                    return (bundled, vec![]);
                 }
             }
-            candidates[0].to_string()
+            if let Ok(p) = std::env::var("CLIPCAPS_PYTHON") {
+                return (PathBuf::from(p), vec![]);
+            }
+            let candidates: &[(&str, &[&str])] = if cfg!(windows) {
+                &[("py", &["-3"]), ("python", &[]), ("python3", &[])]
+            } else {
+                &[("python3", &[]), ("python", &[])]
+            };
+            for (prog, pre) in candidates {
+                let ok = Command::new(prog)
+                    .args(*pre)
+                    .arg("--version")
+                    .output()
+                    .map(|o| {
+                        o.status.success()
+                            && (String::from_utf8_lossy(&o.stdout).contains("Python 3")
+                                || String::from_utf8_lossy(&o.stderr).contains("Python 3"))
+                    })
+                    .unwrap_or(false);
+                if ok {
+                    return (PathBuf::from(prog), pre.iter().map(|s| s.to_string()).collect());
+                }
+            }
+            (PathBuf::from(candidates[0].0), candidates[0].1.iter().map(|s| s.to_string()).collect())
         })
         .clone()
 }
 
 fn probe_duration(path: &Path) -> Result<f64> {
-    let out = Command::new("ffprobe")
+    let out = Command::new(crate::tool_path("ffprobe"))
         .args(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0"])
         .arg(path)
         .output()

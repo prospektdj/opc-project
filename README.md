@@ -55,6 +55,16 @@ cargo test
 - Wykrywanie najciekawszych fragmentów (scoring) i automatyczne cięcie klipów
 - Edycja tekstu napisów i interfejs webowy
 
+## Wersja portable (Windows)
+Paczka zawiera:
+- `clipcaps.exe` — program
+- `ffmpeg\bin\` — ffmpeg i ffprobe (BtbN, GPL)
+- `python\` — Python 3.12 (portable, NuGet) z `faster-whisper` w `python\Lib\site-packages`
+- `tools\transcribe_to_words.py` — skrypt transkrypcji
+
+Wszystko rozpakowane do jednego folderu i uruchamiane przez `clipcaps.exe --serve` (lub `start-ui.bat`).
+Nie trzeba instalować niczego w systemie. Model Whisper pobiera się przy pierwszym użyciu (wymaga internetu).
+
 ## Windows: program się nie uruchamia / nie działa
 - **Okno SmartScreen „Windows chronił ten komputer”**: kliknij „Więcej informacji” → „Uruchom mimo to” (plik nie jest podpisany cyfrowo).
 - **„nie znaleziono `ffmpeg`”**: zainstaluj ffmpeg (`winget install Gyan.FFmpeg`), otwórz nowe okno terminala i uruchom ponownie.

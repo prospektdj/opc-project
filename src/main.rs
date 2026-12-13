@@ -356,9 +356,23 @@ pub fn build_srt(captions: &[Caption], time_offset: f64) -> String {
 // ffmpeg
 // ---------------------------------------------------------------------------
 
+/// Path to a bundled ffmpeg/ffprobe if present (`ffmpeg\bin\` next to the exe,
+/// or next to the exe itself), otherwise just the name, resolved through PATH.
+pub fn tool_path(name: &str) -> PathBuf {
+    let exe_name = if cfg!(windows) { format!("{name}.exe") } else { name.to_string() };
+    if let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())) {
+        for candidate in [dir.join("ffmpeg").join("bin").join(&exe_name), dir.join(&exe_name)] {
+            if candidate.exists() {
+                return candidate;
+            }
+        }
+    }
+    PathBuf::from(name)
+}
+
 fn check_tool(name: &str) -> Result<()> {
     let flag = if name.starts_with("python") { "--version" } else { "-version" };
-    let ok = Command::new(name)
+    let ok = Command::new(tool_path(name))
         .arg(flag)
         .output()
         .map(|o| o.status.success())
@@ -370,7 +384,7 @@ fn check_tool(name: &str) -> Result<()> {
 }
 
 fn probe_size(video: &Path) -> Result<(u32, u32)> {
-    let out = Command::new("ffprobe")
+    let out = Command::new(tool_path("ffprobe"))
         .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x"])
         .arg(video)
         .output()
@@ -418,7 +432,7 @@ fn render(video: &Path, ass: Option<&Path>, output: &Path, o: &RenderOpts) -> Re
         vf.push(format!("ass='{}'", filter_path(ass)));
     }
 
-    let mut cmd = Command::new("ffmpeg");
+    let mut cmd = Command::new(tool_path("ffmpeg"));
     cmd.args(["-y", "-hide_banner", "-loglevel", "error"]);
     if let Some(s) = o.start {
         cmd.arg("-ss").arg(format!("{s:.3}"));
@@ -456,9 +470,9 @@ fn run(cli: Cli) -> Result<()> {
                 eprintln!("UWAGA: nie znaleziono `{tool}` w PATH — zainstaluj je, bo bez tego przetwarzanie nie zadziała.");
             }
         }
-        let py = web::python_cmd();
-        let py_ok = Command::new(py.split_whitespace().next().unwrap_or("python"))
-            .args(py.split_whitespace().skip(1))
+        let (py_prog, py_args) = web::python_command();
+        let py_ok = Command::new(&py_prog)
+            .args(&py_args)
             .arg("--version")
             .output()
             .map(|o| o.status.success())
@@ -466,7 +480,7 @@ fn run(cli: Cli) -> Result<()> {
         if !py_ok {
             eprintln!("UWAGA: nie znaleziono Pythona 3 — zainstaluj go z python.org (zaznacz „Add to PATH”) i `pip install faster-whisper`, albo ustaw CLIPCAPS_PYTHON.");
         } else {
-            eprintln!("Python: {py}");
+            eprintln!("Python: {}", py_prog.display());
         }
         return web::serve(&cli.addr, cli.jobs_dir.clone());
     }
