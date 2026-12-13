@@ -357,8 +357,9 @@ pub fn build_srt(captions: &[Caption], time_offset: f64) -> String {
 // ---------------------------------------------------------------------------
 
 fn check_tool(name: &str) -> Result<()> {
+    let flag = if name.starts_with("python") { "--version" } else { "-version" };
     let ok = Command::new(name)
-        .arg("-version")
+        .arg(flag)
         .output()
         .map(|o| o.status.success())
         .unwrap_or(false);
@@ -450,7 +451,7 @@ fn run(cli: Cli) -> Result<()> {
     if cli.serve {
         // Missing tools are reported as warnings: the UI still opens and
         // shows the problem when a job is started.
-        for tool in ["ffmpeg", "ffprobe", "python"] {
+        for tool in ["ffmpeg", "ffprobe", web::python_cmd().as_str()] {
             if check_tool(tool).is_err() {
                 eprintln!("UWAGA: nie znaleziono `{tool}` w PATH — zainstaluj je, bo bez tego przetwarzanie nie zadziała.");
             }

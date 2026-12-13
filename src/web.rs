@@ -386,7 +386,7 @@ fn transcriber_script() -> PathBuf {
 }
 
 /// Python interpreter: $CLIPCAPS_PYTHON, else `python` on Windows and `python3` elsewhere.
-fn python_cmd() -> String {
+pub fn python_cmd() -> String {
     std::env::var("CLIPCAPS_PYTHON").unwrap_or_else(|_| {
         if cfg!(windows) { "python".into() } else { "python3".into() }
     })
