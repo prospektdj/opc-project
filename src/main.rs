@@ -15,6 +15,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+mod web;
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct Word {
     pub text: String,
@@ -51,12 +53,24 @@ pub enum Position {
 #[derive(Parser, Debug)]
 #[command(name = "clipcaps", version, about = "Styled auto-captions for video clips")]
 struct Cli {
-    /// Input video file
-    input: PathBuf,
+    /// Input video file (not needed with --serve)
+    input: Option<PathBuf>,
 
     /// Word timestamps JSON: [{"text": "...", "start": 0.0, "end": 0.4}, ...]
     #[arg(short, long)]
-    words: PathBuf,
+    words: Option<PathBuf>,
+
+    /// Start the web interface (paste a YouTube link in the browser)
+    #[arg(long)]
+    serve: bool,
+
+    /// Address for --serve
+    #[arg(long, default_value = "127.0.0.1:8080")]
+    addr: String,
+
+    /// Directory where web jobs store their files
+    #[arg(long, default_value = "jobs")]
+    jobs_dir: PathBuf,
 
     /// Output video (default: <input>_captioned.mp4)
     #[arg(short, long)]
@@ -108,6 +122,10 @@ struct Cli {
     /// Keep the generated .ass file next to the output
     #[arg(long)]
     keep_ass: bool,
+
+    /// Skip burning captions (only crop / trim)
+    #[arg(long)]
+    no_captions: bool,
 
     #[arg(long, default_value_t = 20)]
     crf: u8,
@@ -384,7 +402,7 @@ pub struct RenderOpts<'a> {
     pub preset: &'a str,
 }
 
-fn render(video: &Path, ass: &Path, output: &Path, o: &RenderOpts) -> Result<()> {
+fn render(video: &Path, ass: Option<&Path>, output: &Path, o: &RenderOpts) -> Result<()> {
     let mut vf = Vec::new();
     if o.vertical {
         vf.push(format!("crop=ih*9/16:ih:(iw-ih*9/16)/2:0,scale={}:{}", o.out_w, o.out_h));
@@ -395,7 +413,9 @@ fn render(video: &Path, ass: &Path, output: &Path, o: &RenderOpts) -> Result<()>
             h = o.out_h
         ));
     }
-    vf.push(format!("ass='{}'", filter_path(ass)));
+    if let Some(ass) = ass {
+        vf.push(format!("ass='{}'", filter_path(ass)));
+    }
 
     let mut cmd = Command::new("ffmpeg");
     cmd.args(["-y", "-hide_banner", "-loglevel", "error"]);
@@ -427,14 +447,21 @@ fn render(video: &Path, ass: &Path, output: &Path, o: &RenderOpts) -> Result<()>
 // ---------------------------------------------------------------------------
 
 fn run(cli: Cli) -> Result<()> {
-    if !cli.input.exists() {
-        bail!("input not found: {}", cli.input.display());
+    if cli.serve {
+        check_tool("ffmpeg")?;
+        check_tool("ffprobe")?;
+        return web::serve(&cli.addr, cli.jobs_dir.clone());
+    }
+    let input = cli.input.clone().context("podaj plik wideo (albo użyj --serve)")?;
+    let words_file = cli.words.clone().context("podaj plik ze słowami: -w words.json")?;
+    if !input.exists() {
+        bail!("input not found: {}", input.display());
     }
     check_tool("ffmpeg")?;
     check_tool("ffprobe")?;
 
-    let raw = fs::read_to_string(&cli.words)
-        .with_context(|| format!("reading {}", cli.words.display()))?;
+    let raw = fs::read_to_string(&words_file)
+        .with_context(|| format!("reading {}", words_file.display()))?;
     let mut words: Vec<Word> = serde_json::from_str(&raw).context("parsing words JSON")?;
     words.sort_by(|a, b| a.start.partial_cmp(&b.start).unwrap_or(std::cmp::Ordering::Equal));
 
@@ -458,9 +485,9 @@ fn run(cli: Cli) -> Result<()> {
     let output = cli
         .output
         .clone()
-        .unwrap_or_else(|| cli.input.with_file_name(format!(
+        .unwrap_or_else(|| input.with_file_name(format!(
             "{}_captioned.mp4",
-            cli.input.file_stem().and_then(|s| s.to_str()).unwrap_or("out")
+            input.file_stem().and_then(|s| s.to_str()).unwrap_or("out")
         )));
 
     if cli.srt || cli.srt_only {
@@ -479,7 +506,7 @@ fn run(cli: Cli) -> Result<()> {
             (w.parse()?, h.parse()?)
         }
         None if cli.vertical => (1080, 1920),
-        None => probe_size(&cli.input)?,
+        None => probe_size(&input)?,
     };
     let font_size = cli.font_size.unwrap_or(((out_h as f64) * 0.045).max(24.0) as u32);
 
@@ -501,11 +528,14 @@ fn run(cli: Cli) -> Result<()> {
     } else {
         std::env::temp_dir().join(format!("clipcaps_{}.ass", std::process::id()))
     };
-    fs::write(&ass_path, ass_text)?;
+    let captions_on = !cli.no_captions;
+    if captions_on {
+        fs::write(&ass_path, ass_text)?;
+    }
 
     let result = render(
-        &cli.input,
-        &ass_path,
+        &input,
+        if captions_on { Some(ass_path.as_path()) } else { None },
         &output,
         &RenderOpts {
             vertical: cli.vertical,
@@ -517,7 +547,7 @@ fn run(cli: Cli) -> Result<()> {
             preset: &cli.preset,
         },
     );
-    if !cli.keep_ass {
+    if captions_on && !cli.keep_ass {
         let _ = fs::remove_file(&ass_path);
     }
     result?;

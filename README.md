@@ -30,6 +30,16 @@ clipcaps clip.mp4 -w words.json --srt-only -o clip.mp4
 Style: `karaoke` (słowa podświetlane w trakcie mówienia), `pop` (animacja skali),
 `classic` (białe napisy na półprzezroczystym tle). Pozycja: `--position bottom|center|top`.
 
+## Interfejs w przeglądarce (plik MP4 z dysku)
+```bash
+target/release/clipcaps --serve            # http://127.0.0.1:8080
+```
+Wybierz plik `.mp4` (do 4 GB), ustaw długość fragmentu (domyślnie **59 s**, żeby mieściły się w Shorts),
+styl i model. Program: zapisuje plik → transkrybuje → tnie na fragmenty →
+wypala napisy w każdym fragmencie i daje linki do MP4 oraz SRT.
+
+Wymaga: `ffmpeg`/`ffprobe` oraz `python3` z `faster-whisper`. Pliki zadań trafiają do katalogu `jobs/` (`--jobs-dir`).
+
 ## Format words.json
 ```json
 [{"text": "To", "start": 0.50, "end": 0.90}, {"text": "jest", "start": 0.90, "end": 1.30}]

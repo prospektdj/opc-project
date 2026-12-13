@@ -1,0 +1,5 @@
+target/
+jobs/
+*.ass
+*.srt
+*.mp4

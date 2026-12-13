@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>clipcaps — napisy do klipów</title>
+<style>
+  :root {
+    --bg:#141414; --card:#1e1e1e; --field:#262626; --line:#2f2f2f;
+    --fg:#f2f2f2; --muted:#8c8c8c; --accent:#ffffff; --hl:#ffd400; --err:#ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--fg); }
+  header { display:flex; align-items:center; justify-content:space-between; padding: 14px 24px; border-bottom:1px solid var(--line); }
+  header h1 { font-size: 16px; margin:0; font-weight:600; }
+  .wrap { display:grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; padding: 20px 24px 40px; max-width: 1280px; margin: 0 auto; }
+  .card { background: var(--card); border-radius: 14px; padding: 16px 18px; margin-bottom: 14px; }
+  .card h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; display:flex; align-items:center; justify-content:space-between; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .field { display:flex; flex-direction:column; gap:6px; margin-top: 10px; }
+  .field > label, .lbl { font-size: 12px; color: var(--muted); }
+  select, input[type=number], input[type=text] {
+    background: var(--field); color: var(--fg); border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 10px; font: inherit; width: 100%;
+  }
+  .pill { background: var(--field); border-radius: 8px; padding: 6px 12px; font-size: 13px; color: var(--fg); }
+  .row { display:flex; gap: 12px; align-items:center; flex-wrap: wrap; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+
+  /* toggle switch */
+  .switch { position: relative; width: 38px; height: 22px; flex: 0 0 38px; }
+  .switch input { opacity: 0; width:0; height:0; }
+  .switch span { position:absolute; inset:0; background:#444; border-radius: 22px; cursor:pointer; transition:.15s; }
+  .switch span::after { content:""; position:absolute; width:16px; height:16px; left:3px; top:3px; background:#fff; border-radius:50%; transition:.15s; }
+  .switch input:checked + span { background: #3b82f6; }
+  .switch input:checked + span::after { transform: translateX(16px); }
+  .section-title { display:flex; align-items:center; gap: 10px; font-weight:600; }
+
+  /* range slider with two handles */
+  .range { position: relative; height: 36px; margin: 6px 0 2px; }
+  .range .track { position:absolute; left:0; right:0; top: 14px; height: 8px; background: var(--field); border-radius: 6px; }
+  .range .sel { position:absolute; top: 14px; height: 8px; background: #3b82f6; border-radius: 6px; }
+  .range input[type=range] { position:absolute; left:0; width:100%; top: 6px; height: 24px; margin:0; background: none; pointer-events: none; -webkit-appearance:none; appearance:none; }
+  .range input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; pointer-events: all; width: 18px; height:18px; border-radius:50%; background:#fff; cursor:pointer; border:0; }
+  .range input[type=range]::-moz-range-thumb { pointer-events: all; width: 18px; height:18px; border-radius:50%; background:#fff; cursor:pointer; border:0; }
+  .times { display:flex; justify-content: space-between; gap: 10px; }
+  .time-box { background: var(--field); border-radius: 8px; padding: 8px 12px; min-width: 96px; text-align:center; font-variant-numeric: tabular-nums; }
+
+  /* style chooser */
+  .styles { display:grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+  .style-opt { cursor:pointer; }
+  .style-opt input { display:none; }
+  .style-opt .tile { background: #000; border-radius: 10px; height: 92px; display:flex; align-items:center; justify-content:center; border: 2px solid transparent; overflow:hidden; }
+  .style-opt input:checked + .tile { border-color: #fff; }
+  .style-opt .name { font-size: 12px; text-align:center; margin-top: 6px; color: var(--muted); }
+  .style-opt input:checked ~ .name { color: var(--fg); }
+  .demo { font-weight: 900; font-size: 15px; text-transform: uppercase; text-align:center; line-height: 1.1; }
+  .demo-karaoke .w1 { color: var(--hl); } .demo-karaoke .w2 { color: #fff; } .demo-karaoke .w3 { color:#fff; }
+  .demo-pop { color:#fff; text-shadow: 0 0 0 #000, 0 2px 0 #000, 2px 0 0 #000, -2px 0 0 #000; }
+  .demo-classic { background: rgba(0,0,0,.65); color:#fff; padding: 4px 8px; text-transform:none; font-weight:600; font-size:14px; }
+
+  /* right column: preview */
+  .preview-head { display:flex; justify-content: space-between; align-items:center; margin-bottom: 10px; }
+  .phone { position: relative; width: 100%; aspect-ratio: 9 / 16; background:#000; border-radius: 14px; overflow:hidden; }
+  .phone.wide { aspect-ratio: 16 / 9; }
+  .phone video { width:100%; height:100%; object-fit: cover; display:block; }
+  .overlay { position:absolute; left: 8%; right: 8%; bottom: 14%; pointer-events:none; }
+  .overlay.center { top: 50%; bottom: auto; transform: translateY(-50%); }
+  .empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color: var(--muted); text-align:center; padding: 20px; }
+  .create { width:100%; margin-top: 14px; padding: 14px; border:0; border-radius: 10px; background: var(--accent); color:#111; font: inherit; font-weight: 700; cursor:pointer; }
+  .create:disabled { opacity: .45; cursor: not-allowed; }
+  #status { margin-top: 12px; min-height: 22px; color: var(--muted); font-size: 13px; }
+  #status.err { color: var(--err); }
+  .progress { height: 4px; background: var(--field); border-radius: 4px; overflow: hidden; margin-top: 8px; }
+  .progress > div { height:100%; width: 0%; background: var(--hl); transition: width .3s; }
+
+  /* results */
+  .results-wrap { grid-column: 1 / -1; }
+  .clips { display:grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+  .clip { background: #000; border-radius: 12px; padding: 8px; }
+  .clip video { width:100%; border-radius: 8px; display:block; }
+  .clip a { color: var(--hl); font-size: 12px; }
+
+  details summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-top: 12px; }
+  .hidden { display: none !important; }
+  @media (max-width: 960px) {
+    .wrap { grid-template-columns: 1fr; }
+    .phone { max-width: 320px; margin: 0 auto; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>clipcaps</h1>
+  <span class="muted small" id="fileinfo"></span>
+</header>
+
+<!-- Step 1: pick file -->
+<section id="pick" class="wrap" style="grid-template-columns: 1fr;">
+  <div class="card" style="max-width: 640px; margin: 60px auto; text-align:center; padding: 40px;">
+    <h3 style="justify-content:center; font-size:18px;">Wybierz film .mp4</h3>
+    <p class="muted">Film zostanie wgrany na serwer, a potem możesz ustawić zakres, napisy i format klipów.</p>
+    <input id="file" type="file" accept=".mp4,video/mp4" class="pill" style="margin-top: 14px; width:auto;">
+    <div id="uploadStatus" class="muted" style="margin-top:14px; min-height: 22px;"></div>
+    <div class="progress hidden" id="uploadBar"><div></div></div>
+  </div>
+</section>
+
+<!-- Step 2: editor -->
+<section id="editor" class="wrap hidden">
+  <div>
+    <!-- Source & range -->
+    <div class="card">
+      <div class="row" style="justify-content: space-between; align-items:flex-start;">
+        <div style="flex: 1 1 auto; min-width: 0;">
+          <div id="fname" style="font-weight:600; overflow:hidden; text-overflow: ellipsis; white-space: nowrap;"></div>
+          <div class="muted small" id="fmeta"></div>
+        </div>
+        <button class="pill" id="newFile" type="button" style="cursor:pointer;">Zmień plik</button>
+      </div>
+
+      <div style="margin-top: 16px;" class="lbl">Zakres (wycinek źródła)</div>
+      <div class="range" id="range">
+        <div class="track"></div>
+        <div class="sel" id="sel"></div>
+        <input type="range" id="rStart" min="0" max="1" step="0.1" value="0">
+        <input type="range" id="rEnd" min="0" max="1" step="0.1" value="1">
+      </div>
+      <div class="times">
+        <div class="time-box" id="tStart">0:00</div>
+        <div class="muted small" id="tLen" style="align-self:center;"></div>
+        <div class="time-box" id="tEnd">0:00</div>
+      </div>
+    </div>
+
+    <!-- Speech / clipping -->
+    <div class="card">
+      <div class="row">
+        <div class="field" style="margin:0;">
+          <label for="language">Język mowy</label>
+          <select id="language">
+            <option value="pl" selected>Polski</option>
+            <option value="en">English</option>
+            <option value="">Wykryj automatycznie</option>
+          </select>
+        </div>
+        <div class="field" style="margin:0;">
+          <label for="clip_len">Długość klipu</label>
+          <select id="clip_len">
+            <option value="30">30 s</option>
+            <option value="45">45 s</option>
+            <option value="59" selected>59 s (Shorts)</option>
+            <option value="90">90 s</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="format">Format</label>
+        <select id="format">
+          <option value="vertical" selected>9:16 — pionowy (Shorts, Reels, TikTok)</option>
+          <option value="original">Oryginalne proporcje</option>
+        </select>
+      </div>
+      <details>
+        <summary>Zaawansowane</summary>
+        <div class="field">
+          <label for="model">Model transkrypcji</label>
+          <select id="model">
+            <option value="tiny">tiny (najszybszy)</option>
+            <option value="base" selected>base</option>
+            <option value="small">small (lepszy)</option>
+            <option value="medium">medium (wolny)</option>
+          </select>
+        </div>
+      </details>
+    </div>
+
+    <!-- Captions -->
+    <div class="card">
+      <h3>
+        <span class="section-title">Napisy</span>
+        <label class="switch"><input id="captionsOn" type="checkbox" checked><span></span></label>
+      </h3>
+      <div id="captionOpts">
+        <div class="styles" role="radiogroup">
+          <label class="style-opt">
+            <input type="radio" name="style" value="karaoke" checked>
+            <div class="tile"><div class="demo demo-karaoke"><span class="w1">Word</span> <span class="w2">cut</span></div></div>
+            <div class="name">Karaoke (podświetlanie)</div>
+          </label>
+          <label class="style-opt">
+            <input type="radio" name="style" value="pop">
+            <div class="tile"><div class="demo demo-pop">Pop</div></div>
+            <div class="name">Pop (animacja)</div>
+          </label>
+          <label class="style-opt">
+            <input type="radio" name="style" value="classic">
+            <div class="tile"><div class="demo demo-classic">Classic</div></div>
+            <div class="name">Classic (tło)</div>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="card muted small">
+      Pozostałe opcje z ekranu OpusClip (Brand Kit, AI emoji, auto B-roll, motion graphics) nie są jeszcze zaimplementowane.
+    </div>
+  </div>
+
+  <aside>
+    <div class="preview-head">
+      <span class="section-title">Podgląd</span>
+      <span class="muted small" id="fmtLabel">9:16</span>
+    </div>
+    <div class="phone" id="phone">
+      <video id="preview" muted playsinline loop></video>
+      <div class="overlay" id="overlay"></div>
+    </div>
+    <button class="create" id="go" type="button">Create</button>
+    <div id="status"></div>
+    <div class="progress hidden" id="bar"><div></div></div>
+  </aside>
+
+  <div class="results-wrap">
+    <div id="results" class="clips"></div>
+  </div>
+</section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let uploadId = null;
+let duration = 0;
+let objectUrl = null;
+
+function setStatus(text, isErr = false) {
+  $('status').textContent = text;
+  $('status').className = isErr ? 'err' : '';
+}
+
+function fmt(t) {
+  t = Math.max(0, Math.round(t));
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+  const mm = h ? String(m).padStart(2, '0') : String(m);
+  return (h ? h + ':' : '') + mm + ':' + String(s).padStart(2, '0');
+}
+
+/* ---------- upload ---------- */
+function uploadFile(file) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/upload?filename=' + encodeURIComponent(file.name));
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) {
+        $('uploadBar').querySelector('div').style.width = (e.loaded / e.total * 100) + '%';
+      }
+    };
+    xhr.onload = () => {
+      let data = {};
+      try { data = JSON.parse(xhr.responseText); } catch (_) {}
+      if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+      else reject(new Error(data.error || 'błąd wysyłania'));
+    };
+    xhr.onerror = () => reject(new Error('nie udało się połączyć z serwerem'));
+    xhr.send(file);
+  });
+}
+
+$('file').addEventListener('change', async () => {
+  const file = $('file').files[0];
+  if (!file) return;
+  $('uploadStatus').textContent = 'Wysyłam ' + file.name + '…';
+  $('uploadStatus').className = '';
+  $('uploadBar').classList.remove('hidden');
+  try {
+    const up = await uploadFile(file);
+    uploadId = up.id;
+    openEditor(file);
+  } catch (e) {
+    $('uploadStatus').textContent = e.message;
+    $('uploadStatus').className = 'err';
+  }
+});
+
+$('newFile').addEventListener('click', () => {
+  $('results').innerHTML = '';
+  $('editor').classList.add('hidden');
+  $('pick').classList.remove('hidden');
+  $('fileinfo').textContent = '';
+  $('file').value = '';
+  $('uploadBar').classList.add('hidden');
+  $('uploadBar').querySelector('div').style.width = '0%';
+  $('uploadStatus').textContent = '';
+});
+
+/* ---------- editor ---------- */
+function openEditor(file) {
+  $('pick').classList.add('hidden');
+  $('editor').classList.remove('hidden');
+  $('fname').textContent = file.name;
+  $('fileinfo').textContent = (file.size / 1048576).toFixed(0) + ' MB';
+
+  if (objectUrl) URL.revokeObjectURL(objectUrl);
+  objectUrl = URL.createObjectURL(file);
+  const v = $('preview');
+  v.src = objectUrl;
+  v.onloadedmetadata = () => {
+    duration = v.duration;
+    $('fmeta').textContent = fmt(duration) + ' · ' + (v.videoWidth && v.videoHeight ? v.videoWidth + '×' + v.videoHeight : '');
+    const r0 = $('rStart'), r1 = $('rEnd');
+    r0.max = r1.max = duration;
+    r0.value = 0;
+    r1.value = duration;
+    updateRange();
+    v.currentTime = 0;
+  };
+  setStatus('');
+  $('go').disabled = false;
+}
+
+function updateRange() {
+  let a = parseFloat($('rStart').value), b = parseFloat($('rEnd').value);
+  if (b - a < 3) {
+    if (this === $('rStart')) { a = b - 3; $('rStart').value = a; }
+    else { b = a + 3; $('rEnd').value = b; }
+  }
+  const pct = (x) => (duration ? (x / duration * 100) : 0) + '%';
+  $('sel').style.left = pct(a);
+  $('sel').style.width = (duration ? ((b - a) / duration * 100) : 0) + '%';
+  $('tStart').textContent = fmt(a);
+  $('tEnd').textContent = fmt(b);
+  $('tLen').textContent = 'długość ' + fmt(b - a);
+  const v = $('preview');
+  if (v.currentTime < a || v.currentTime > b) v.currentTime = a;
+}
+$('rStart').addEventListener('input', updateRange);
+$('rEnd').addEventListener('input', updateRange);
+
+/* Preview: loop the selected range */
+$('preview').addEventListener('timeupdate', () => {
+  const a = parseFloat($('rStart').value), b = parseFloat($('rEnd').value);
+  if ($('preview').currentTime >= b - 0.05) $('preview').currentTime = a;
+});
+
+function applyFormat() {
+  const vertical = $('format').value === 'vertical';
+  $('phone').classList.toggle('wide', !vertical);
+  $('fmtLabel').textContent = vertical ? '9:16' : 'original';
+}
+$('format').addEventListener('change', applyFormat);
+
+function applyCaptions() {
+  const on = $('captionsOn').checked;
+  $('captionOpts').classList.toggle('hidden', !on);
+  $('overlay').classList.toggle('hidden', !on);
+}
+$('captionsOn').addEventListener('change', applyCaptions);
+
+function styleName() {
+  const el = document.querySelector('input[name=style]:checked');
+  return el ? el.value : 'karaoke';
+}
+
+function updateOverlay() {
+  const ov = $('overlay');
+  const s = styleName();
+  if (s === 'karaoke') {
+    ov.innerHTML = '<div class="demo demo-karaoke" style="font-size:20px;text-shadow:0 2px 0 #000,0 0 6px #000"><span class="w1">Tak</span> <span class="w2">wygląda</span> <span class="w3">napis</span></div>';
+  } else if (s === 'pop') {
+    ov.innerHTML = '<div class="demo demo-pop" style="font-size:22px">Tak wygląda</div>';
+  } else {
+    ov.innerHTML = '<div class="demo demo-classic" style="font-size:14px">Tak wygląda napis</div>';
+  }
+}
+document.querySelectorAll('input[name=style]').forEach((el) => el.addEventListener('change', updateOverlay));
+
+/* ---------- create ---------- */
+async function createJob() {
+  const a = parseFloat($('rStart').value), b = parseFloat($('rEnd').value);
+  const body = {
+    id: uploadId,
+    start: a,
+    end: b >= duration - 0.05 ? 0 : b, // 0 = until the end of the file
+    clip_len: parseFloat($('clip_len').value),
+    style: styleName(),
+    captions: $('captionsOn').checked,
+    vertical: $('format').value === 'vertical',
+    model: $('model').value,
+    language: $('language').value.trim(),
+  };
+  const res = await fetch('/api/jobs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'błąd');
+  return data;
+}
+
+async function poll(id) {
+  for (;;) {
+    const res = await fetch('/api/jobs/' + encodeURIComponent(id));
+    const job = await res.json();
+    if (job.status === 'done') return job;
+    if (job.status === 'error') throw new Error(job.message);
+    setStatus(labelFor(job.status) + ' — ' + job.message);
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+}
+
+function labelFor(s) {
+  return { uploaded: 'Wgrano', transcribing: 'Transkrypcja', rendering: 'Renderowanie' }[s] || s;
+}
+
+function showClips(job) {
+  const box = $('results');
+  box.innerHTML = '';
+  for (const name of job.clips) {
+    const url = '/files/' + job.id + '/' + name;
+    const card = document.createElement('div');
+    card.className = 'clip';
+    card.innerHTML =
+      '<video controls preload="metadata" src="' + url + '"></video>' +
+      '<div style="margin-top:8px"><a href="' + url + '" download>Pobierz MP4</a> · ' +
+      '<a href="' + url.replace('.mp4', '.srt') + '" download>SRT</a></div>';
+    box.appendChild(card);
+  }
+}
+
+$('go').addEventListener('click', async () => {
+  const btn = $('go');
+  btn.disabled = true;
+  $('results').innerHTML = '';
+  $('bar').classList.remove('hidden');
+  $('bar').querySelector('div').style.width = '30%';
+  setStatus('Startuję przetwarzanie…');
+  try {
+    const job = await createJob();
+    const done = await poll(job.id);
+    $('bar').querySelector('div').style.width = '100%';
+    setStatus(done.message);
+    showClips(done);
+  } catch (e) {
+    setStatus(e.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+applyFormat();
+applyCaptions();
+updateOverlay();
+</script>
+</body>
+</html>
