@@ -58,7 +58,7 @@ cargo test
 ## Windows: program się nie uruchamia / nie działa
 - **Okno SmartScreen „Windows chronił ten komputer”**: kliknij „Więcej informacji” → „Uruchom mimo to” (plik nie jest podpisany cyfrowo).
 - **„nie znaleziono `ffmpeg`”**: zainstaluj ffmpeg (`winget install Gyan.FFmpeg`), otwórz nowe okno terminala i uruchom ponownie.
-- **„nie znaleziono `python`”**: zainstaluj Python 3 z python.org (zaznacz „Add to PATH”), potem `pip install faster-whisper`.
-  Jeśli Python ma inną nazwę polecenia, ustaw zmienną `CLIPCAPS_PYTHON` (np. `py`).
+- **„nie znaleziono Python” / „Python was not found”**: `python` w Windows bywa atrapą ze Sklepu Microsoft. Zainstaluj Python 3 z python.org (zaznacz „Add to PATH”), potem w wierszu poleceń `pip install faster-whisper`.
+  Program sam szuka działającego `py -3`, `python` lub `python3`. Można też ustawić zmienną `CLIPCAPS_PYTHON` na pełną ścieżkę do `python.exe`.
 - **„nie mogę uruchomić serwera na 127.0.0.1:8080”**: port jest zajęty. Uruchom z innym adresem: `clipcaps.exe --serve --addr 127.0.0.1:8090`.
 - Błędy przy starcie zostają widoczne w oknie, które czeka na Enter.
