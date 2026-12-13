@@ -318,7 +318,11 @@ fn run_job(id: &str, req: &JobRequest, dir: &Path, jobs: &Jobs) -> Result<Vec<St
     if !req.language.is_empty() {
         cmd.args(["--language", &req.language]);
     }
-    let out = cmd.output().context("nie mogę uruchomić python3")?;
+    let out = cmd.output().with_context(|| {
+        format!(
+            "nie mogę uruchomić Pythona (`{py}`). Zainstaluj Python 3 z python.org (zaznacz „Add to PATH”) i `pip install faster-whisper`, albo ustaw CLIPCAPS_PYTHON"
+        )
+    })?;
     if !out.status.success() {
         bail!(
             "transkrypcja nie powiodła się: {}",
