@@ -69,6 +69,7 @@ pub fn serve(addr: &str, jobs_root: PathBuf) -> Result<()> {
         .map_err(|e| anyhow::anyhow!("nie mogę uruchomić serwera na {addr}: {e}"))?;
     let jobs: Jobs = Arc::new(Mutex::new(HashMap::new()));
     println!("clipcaps UI: http://{addr}");
+    open_browser(&format!("http://{addr}"));
 
     for mut req in server.incoming_requests() {
         let url = req.url().to_string();
@@ -121,6 +122,18 @@ pub fn serve(addr: &str, jobs_root: PathBuf) -> Result<()> {
         let _ = req.respond(response);
     }
     Ok(())
+}
+
+/// Best-effort: open the UI in the default browser.
+fn open_browser(url: &str) {
+    let result = if cfg!(windows) {
+        Command::new("cmd").args(["/C", "start", "", url]).spawn()
+    } else if cfg!(target_os = "macos") {
+        Command::new("open").arg(url).spawn()
+    } else {
+        Command::new("xdg-open").arg(url).spawn()
+    };
+    let _ = result;
 }
 
 type Resp = tiny_http::Response<std::io::Cursor<Vec<u8>>>;

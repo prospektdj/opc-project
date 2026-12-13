@@ -448,8 +448,13 @@ fn render(video: &Path, ass: Option<&Path>, output: &Path, o: &RenderOpts) -> Re
 
 fn run(cli: Cli) -> Result<()> {
     if cli.serve {
-        check_tool("ffmpeg")?;
-        check_tool("ffprobe")?;
+        // Missing tools are reported as warnings: the UI still opens and
+        // shows the problem when a job is started.
+        for tool in ["ffmpeg", "ffprobe", "python"] {
+            if check_tool(tool).is_err() {
+                eprintln!("UWAGA: nie znaleziono `{tool}` w PATH — zainstaluj je, bo bez tego przetwarzanie nie zadziała.");
+            }
+        }
         return web::serve(&cli.addr, cli.jobs_dir.clone());
     }
     let input = cli.input.clone().context("podaj plik wideo (albo użyj --serve)")?;
@@ -559,6 +564,13 @@ fn run(cli: Cli) -> Result<()> {
 fn main() {
     if let Err(e) = run(Cli::parse()) {
         eprintln!("error: {e:#}");
+        // Keep the console open when the exe was double-clicked on Windows,
+        // so the message can be read.
+        if cfg!(windows) {
+            eprintln!("\nNaciśnij Enter, aby zamknąć...");
+            let mut line = String::new();
+            let _ = std::io::stdin().read_line(&mut line);
+        }
         std::process::exit(1);
     }
 }
