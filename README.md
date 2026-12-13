@@ -54,3 +54,11 @@ cargo test
 - Wbudowana transkrypcja w Rust (`whisper-rs`) zamiast skryptu Python
 - Wykrywanie najciekawszych fragmentów (scoring) i automatyczne cięcie klipów
 - Edycja tekstu napisów i interfejs webowy
+
+## Windows: program się nie uruchamia / nie działa
+- **Okno SmartScreen „Windows chronił ten komputer”**: kliknij „Więcej informacji” → „Uruchom mimo to” (plik nie jest podpisany cyfrowo).
+- **„nie znaleziono `ffmpeg`”**: zainstaluj ffmpeg (`winget install Gyan.FFmpeg`), otwórz nowe okno terminala i uruchom ponownie.
+- **„nie znaleziono `python`”**: zainstaluj Python 3 z python.org (zaznacz „Add to PATH”), potem `pip install faster-whisper`.
+  Jeśli Python ma inną nazwę polecenia, ustaw zmienną `CLIPCAPS_PYTHON` (np. `py`).
+- **„nie mogę uruchomić serwera na 127.0.0.1:8080”**: port jest zajęty. Uruchom z innym adresem: `clipcaps.exe --serve --addr 127.0.0.1:8090`.
+- Błędy przy starcie zostają widoczne w oknie, które czeka na Enter.
