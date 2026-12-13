@@ -296,8 +296,8 @@ fn run_job(id: &str, req: &JobRequest, dir: &Path, jobs: &Jobs) -> Result<Vec<St
     // 1. transcribe -> words.json
     set_state(jobs, id, "transcribing", "transkrypcja (faster-whisper)");
     let words_path = dir.join("words.json");
-    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/transcribe_to_words.py");
-    let mut cmd = Command::new("python3");
+    let script = transcriber_script();
+    let mut cmd = Command::new(python_cmd());
     cmd.arg(&script).arg(&source).arg("-o").arg(&words_path).args(["--model", &req.model]);
     if !req.language.is_empty() {
         cmd.args(["--language", &req.language]);
@@ -359,6 +359,24 @@ fn run_job(id: &str, req: &JobRequest, dir: &Path, jobs: &Jobs) -> Result<Vec<St
         bail!("wideo za krótkie na fragmenty");
     }
     Ok(clips)
+}
+
+/// tools/transcribe_to_words.py next to the executable, else the source tree.
+fn transcriber_script() -> PathBuf {
+    let beside_exe = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.join("tools").join("transcribe_to_words.py")));
+    match beside_exe {
+        Some(p) if p.exists() => p,
+        _ => Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/transcribe_to_words.py"),
+    }
+}
+
+/// Python interpreter: $CLIPCAPS_PYTHON, else `python` on Windows and `python3` elsewhere.
+fn python_cmd() -> String {
+    std::env::var("CLIPCAPS_PYTHON").unwrap_or_else(|_| {
+        if cfg!(windows) { "python".into() } else { "python3".into() }
+    })
 }
 
 fn probe_duration(path: &Path) -> Result<f64> {
