@@ -1,0 +1,11 @@
+[package]
+name = "clipcaps"
+version = "0.1.0"
+edition = "2021"
+description = "OpusClip-style auto captions: karaoke/pop/classic ASS burn-in, 9:16 crop, SRT export"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
